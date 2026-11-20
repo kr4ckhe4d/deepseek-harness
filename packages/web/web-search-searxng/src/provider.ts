@@ -1,10 +1,10 @@
 /**
- * `SearxngSearchProvider`: a `WebSearchProvider` backed by a SearXNG instance's
- * JSON API (`GET /search?format=json`). It maps `url`, `title`, `content` to
- * `snippet`, and `publishedDate` to `publishedAt`. SearXNG's upstream engines
- * often omit snippets and dates, so snippet-less and date-less entries stay
- * sources with the optional fields omitted. `content` is always omitted
- * because SearXNG returns no generated answer.
+ * `SearxngSearchProvider`: a `WebSearchProvider` backed by a SearXNG
+ * metasearch instance (`GET /search?format=json`). SearXNG's JSON API takes no
+ * result-count parameter, so a `maxResults` bound is honored locally by
+ * keeping the top-ranked prefix; the web seam enforces the bound regardless.
+ * SearXNG returns no generated answer, so `content` is omitted. HTTP
+ * redirects fail as `WEB_PROVIDER_ERROR`, like the other search providers.
  * @module @deepseek-ai/dsh-web-search-searxng/provider
  */
 
@@ -15,61 +15,63 @@ import type {
   WebSearchResult,
   WebSearchSource,
 } from '@deepseek-ai/dsh-web'
-import type { SearxngResult, SearxngSearchResponse } from './types.ts'
+import type { SearxngError, SearxngResult, SearxngSearchResponse } from './types.ts'
 
 /** Stable id this provider registers under. */
 export const SEARXNG_PROVIDER_ID = 'searxng'
 
-/** Default SearXNG instance base URL (a local instance on its default port). */
-export const SEARXNG_DEFAULT_BASE_URL = 'http://localhost:8080'
+/**
+ * SearXNG instances are user-deployed, so there is no public default
+ * endpoint: the provider is only available once `baseURL` is configured.
+ */
+export const SEARXNG_DEFAULT_BASE_URL = ''
 
 /** Attribution header sent on every request. Bump with the package version. */
-const USER_AGENT = 'deepseek-harness/0.1.2'
+const USER_AGENT = 'deepseek-harness/0.0.1'
 
-/** Resolved provider options (the plugin's `apply` supplies env-var and constant defaults). */
+/** Resolved provider options (the plugin's `apply` supplies constant defaults). */
 export interface SearxngSearchProviderOptions {
-  /** Instance base URL; `/search` is appended. Must parse as an absolute URL. */
-  baseURL: string
-  /** SearXNG `categories` value (e.g. `general`, `it`); omitted = the instance default. */
-  categories?: string
-  /** SearXNG `language` value (e.g. `en`); omitted = the instance default. */
-  language?: string
+  /** SearXNG instance base (e.g. `http://192.168.5.33:8080`); `/search` is appended. */
+  readonly baseURL: string
 }
 
 /**
- * Map one SearXNG result to a normalized source, or `undefined` when it carries
- * no usable URL. Snippet and date are omitted rather than invented: SearXNG's
- * upstream engines routinely return neither.
+ * Map one SearXNG result to a normalized source, or `undefined` when it
+ * carries no URL (the seam has no field to cite). `content` maps to
+ * `snippet`; `publishedDate` maps to `publishedAt`; blank optionals are
+ * omitted rather than emitted as empty strings.
  *
  * @param result - one entry of SearXNG's `results[]`.
- * @returns the normalized source, or `undefined` when the entry has no
- *   non-blank URL.
+ * @returns the normalized source, or `undefined` when the entry is uncitable.
  */
 export function mapSearxngResult(result: SearxngResult): WebSearchSource | undefined {
-  const url = result.url
-  if (url === undefined || url === null || url.length === 0) return undefined
+  if (result.url == null || result.url.length === 0) return undefined
   return {
-    url,
-    ...isNonBlankString(result.title) ? { title: result.title } : {},
-    ...isNonBlankString(result.content) ? { snippet: result.content } : {},
-    ...isNonBlankString(result.publishedDate) ? { publishedAt: result.publishedDate } : {},
+    url: result.url,
+    ...result.title != null && result.title.length > 0 ? { title: result.title } : {},
+    ...result.content != null && result.content.length > 0 ? { snippet: result.content } : {},
+    ...result.publishedDate != null && result.publishedDate.length > 0 ? { publishedAt: result.publishedDate } : {},
   }
 }
 
 /**
  * Map a SearXNG response envelope to a normalized search result.
  *
- * @param response - the parsed `GET /search` response body.
- * @returns the normalized result; URL-less entries are dropped
- *   ({@link mapSearxngResult}). `content` is omitted: SearXNG returns no
- *   generated answer, and the web service owns the final `maxResults`
- *   truncation, so this provider reports `truncated: false`.
+ * @param response - the parsed `GET /search?format=json` response body.
+ * @param maxResults - optional local upper bound on kept sources (SearXNG's
+ *   JSON API accepts no result-count parameter, so the bound is applied here).
+ * @returns the normalized result; uncitable entries are dropped
+ *   ({@link mapSearxngResult}).
  */
-export function mapSearxngResponse(response: SearxngSearchResponse): WebSearchResult {
+export function mapSearxngResponse(response: SearxngSearchResponse, maxResults?: number): WebSearchResult {
   const sources = (response.results ?? [])
     .map(mapSearxngResult)
     .filter((source): source is WebSearchSource => source !== undefined)
-  return { sources, truncated: false }
+  const kept = maxResults !== undefined ? sources.slice(0, maxResults) : sources
+  // SearXNG returns no generated answer, so `content` is omitted. The web
+  // seam owns the final `maxResults` truncation, so this provider reports
+  // `truncated: false`.
+  return { sources: kept, truncated: false }
 }
 
 /** The SearXNG-backed search provider; HTTP redirects fail as `WEB_PROVIDER_ERROR`. */
@@ -79,22 +81,16 @@ export class SearxngSearchProvider implements WebSearchProvider {
   constructor(private readonly options: SearxngSearchProviderOptions) {}
 
   available(): boolean {
-    return URL.canParse(this.options.baseURL)
-      && (this.options.categories === undefined || this.options.categories.length > 0)
-      && (this.options.language === undefined || this.options.language.length > 0)
+    return isValidBaseUrl(this.options.baseURL)
   }
 
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
-    const params = new URLSearchParams({ q: request.query, format: 'json' })
-    if (this.options.categories !== undefined && this.options.categories.length > 0) {
-      params.set('categories', this.options.categories)
-    }
-    if (this.options.language !== undefined && this.options.language.length > 0) {
-      params.set('language', this.options.language)
-    }
+    const url = new URL(`${stripTrailingSlash(this.options.baseURL)}/search`)
+    url.searchParams.set('q', request.query)
+    url.searchParams.set('format', 'json')
     let response: Response
     try {
-      response = await fetch(`${this.options.baseURL}/search?${params.toString()}`, {
+      response = await fetch(url, {
         method: 'GET',
         redirect: 'error',
         headers: {
@@ -111,27 +107,25 @@ export class SearxngSearchProvider implements WebSearchProvider {
     if (!response.ok) {
       const status = response.status
       let message = `SearXNG API error (HTTP ${status})`
-      if (isHtmlResponse(response)) {
-        message += status === 429
-          ? ' — the instance rate-limited the request (SearXNG limiter); raise its rate limits or retry later'
-          : ' — the instance answered with an HTML page; check that `json` is listed in its `search.formats` and that it is reachable'
+      try {
+        const parsed = await response.json() as SearxngError
+        const detail = parsed.error ?? parsed.message
+        if (detail !== undefined && detail.length > 0) message = detail
+      } catch (error: unknown) {
+        // An abort fired mid-body must surface as WEB_ABORTED, not be swallowed
+        // into a generic HTTP-error message — cancellation is not a provider
+        // error (the seam's cancellation contract).
+        if (isAbortError(error)) throw new WebError('SearXNG search aborted', 'WEB_ABORTED', { cause: error })
+        // Otherwise: the HTTP status is already captured in `message` above; a
+        // malformed/non-JSON error body (normal for gateway 5xx/429s) can only
+        // cost a richer provider message, never the real error.
       }
       throw new WebError(message, 'WEB_PROVIDER_ERROR')
     }
 
-    // Some SearXNG configurations answer a `format=json` request with an HTML
-    // error page at 200 when the JSON format is disabled. Fail loudly with the
-    // actionable fix instead of a raw JSON parse error.
-    if (isHtmlResponse(response)) {
-      throw new WebError(
-        'SearXNG returned an HTML page for a JSON search request; add `json` to the `search.formats` list of its settings.yaml',
-        'WEB_PROVIDER_ERROR',
-      )
-    }
-
     try {
       const payload = await response.json() as SearxngSearchResponse
-      return mapSearxngResponse(payload)
+      return mapSearxngResponse(payload, request.maxResults)
     } catch (error: unknown) {
       if (isAbortError(error)) throw new WebError('SearXNG search aborted', 'WEB_ABORTED', { cause: error })
       throw new WebError(`SearXNG returned an unprocessable response body: ${String(error)}`, 'WEB_PROVIDER_ERROR', { cause: error })
@@ -139,14 +133,14 @@ export class SearxngSearchProvider implements WebSearchProvider {
   }
 }
 
-/** True for a non-blank string (blank optional fields are omitted, not sent). */
-function isNonBlankString(value: string | null | undefined): value is string {
-  return value !== undefined && value !== null && value.trim().length > 0
+/** True when `baseURL` parses as an absolute URL (a cheap local config check). */
+function isValidBaseUrl(baseURL: string): boolean {
+  return URL.canParse(baseURL)
 }
 
-/** True when the response is an HTML page rather than JSON. */
-function isHtmlResponse(response: Response): boolean {
-  return response.headers.get('content-type')?.toLowerCase().includes('text/html') ?? false
+/** Strip a single trailing slash so `base + '/search'` never doubles it. */
+function stripTrailingSlash(baseURL: string): string {
+  return baseURL.endsWith('/') ? baseURL.slice(0, -1) : baseURL
 }
 
 /** True for a fetch/`AbortSignal` abort, surfaced as `WEB_ABORTED`. */

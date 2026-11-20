@@ -9,12 +9,6 @@
   ],
   "references": [
     {
-      "path": "../../util/launch-environment"
-    },
-    {
-      "path": "../../../vendor/cosmokit"
-    },
-    {
       "path": "../../../vendor/cordis"
     },
     {
@@ -22,9 +16,6 @@
     },
     {
       "path": "../web"
-    },
-    {
-      "path": "../../runtime-diagnostics/invariants"
     }
   ]
 }

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-29-browser-automation-skill.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-29-browser-automation-skill.md
-2026-08-29-browser-automation-skill.md: 2578a8a817d06fa6f45a5c4fbc7dc706706fb98c
-2026-08-29-browser-automation-skill.zh.md: 8957c1b3b87d5a4172a3f3000c0235ef593ab741
+/agent-note-browser-automation-skill-and-its-runtime-home:
+  en: a9526d0095c0a473
+  zh: ea98d3a177a90554
+/agent-note-browser-automation-skill-and-its-runtime-home/problem:
+  en: f9325ae6de5b868d
+  zh: a0ac55dd9517c1d5
+/agent-note-browser-automation-skill-and-its-runtime-home/decision:
+  en: 1dc2120959fbac57
+  zh: dfaa5a5156c36745
+/agent-note-browser-automation-skill-and-its-runtime-home/testing:
+  en: 691cd9b315aa7b2e
+  zh: 38c38889a7db56b1
+/agent-note-browser-automation-skill-and-its-runtime-home/alternatives-considered:
+  en: 63b2a96682a8fdb9
+  zh: 771f292381e3f1df
+/agent-note-browser-automation-skill-and-its-runtime-home/consequences:
+  en: f6c023c5f8b284e3
+  zh: 7bfe027ea8efae64

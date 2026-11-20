@@ -1,47 +1,37 @@
 /**
- * Wire types for the SearXNG JSON API (`GET /search?format=json`). Types only —
- * no runtime code. SearXNG returns a flat `results[]` alongside optional
- * `answers`/`corrections`/`infoboxes`/`suggestions` arrays; each result entry
- * carries a URL, optional title, optional snippet text (`content`), and an
- * optional `publishedDate` string.
- *
+ * Wire types for the SearXNG JSON API (`GET /search?format=json`). SearXNG
+ * versions vary in optional fields, so everything beyond `url` is optional.
  * @module @deepseek-ai/dsh-web-search-searxng/types
  */
 
-/** One entry of SearXNG's flat `results[]`. */
+/** One SearXNG result entry (a hit from any configured upstream engine). */
 export interface SearxngResult {
-  /** Target page URL. */
-  url?: string | null
-  /** Result title; may be null. */
-  title?: string | null
-  /** Snippet text; null when the upstream engine supplied none. */
-  content?: string | null
-  /** Publication timestamp as returned by the engine; null for most results. */
-  publishedDate?: string | null
+  /** The result URL. Entries without one cannot be cited and are dropped. */
+  readonly url?: string | null
+  /** Result title, when the engine provided one (`null` when absent). */
+  readonly title?: string | null
+  /** Result snippet (SearXNG calls the content excerpt `content`; `null` when absent). */
+  readonly content?: string | null
+  /** Publication date as SearXNG reports it (ISO-8601 or engine-native; `null` when absent). */
+  readonly publishedDate?: string | null
+  /** The upstream engine that produced the result (e.g. `google`, `duckduckgo`). */
+  readonly engine?: string | null
+  /** Per-result score, as reported by the engine. */
+  readonly score?: number | null
 }
 
-/** SearXNG's search response envelope. */
+/** The SearXNG JSON search envelope. */
 export interface SearxngSearchResponse {
-  /** Echo of the submitted query. */
-  query?: string
-  /** Ranked result entries. */
-  results?: SearxngResult[]
-  /**
-   * Optional direct answers and sibling blocks. The seam renders sources, so
-   * the provider intentionally ignores these blocks.
-   */
-  answers?: SearxngAnswer[]
-  corrections?: SearxngCorrection[]
-  infoboxes?: unknown[]
-  suggestions?: string[]
+  /** The echoed query. */
+  readonly query?: string
+  /** One entry per result, in SearXNG's ranked order. */
+  readonly results?: readonly SearxngResult[]
+  /** Present (or implied by 4xx/5xx) when SearXNG rejects the request. */
+  readonly error?: string
 }
 
-/** One of SearXNG's `answers[]` direct-answer blocks. */
-export interface SearxngAnswer {
-  answer?: string | null
-}
-
-/** One of SearXNG's `corrections[]` query-correction blocks. */
-export interface SearxngCorrection {
-  corrected_query?: string | null
+/** A SearXNG error body, when one parses as JSON. */
+export interface SearxngError {
+  readonly error?: string
+  readonly message?: string
 }

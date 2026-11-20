@@ -56,4 +56,4 @@ These constraints cost real debugging time; each one is load-bearing for anyone 
 
 ## Recording demos
 
-A demo GIF of browser or Web UI work is recorded by [record-browser-gif](../record-browser-gif/SKILL.md), which owns storyboard selection, frame capture, encoding, and publication; this skill is the browser layer it drives. Cross-reference rather than duplicate: the GIF skill's setup and provenance rules stay in that skill.
+A demo GIF of browser or Web UI work is recorded by [record-browser-gif](../record-browser-gif/SKILL.md), which owns storyboard selection, frame capture, encoding, and publication; this skill is the browser layer it drives. Cross-reference rather than duplicate: the GIF skill's setup, recording-source, and publication rules stay in that skill.

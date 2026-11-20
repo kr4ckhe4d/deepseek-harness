@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
 import WebRuntime from '@deepseek-ai/dsh-web'
-import { SearxngSearchProvider, SEARXNG_PROVIDER_ID } from '@deepseek-ai/dsh-web-search-searxng'
 import * as searxngPlugin from '@deepseek-ai/dsh-web-search-searxng'
-import { mapSearxngResponse, mapSearxngResult } from '../src/provider.ts'
+import { mapSearxngResponse, mapSearxngResult, SearxngSearchProvider, SEARXNG_PROVIDER_ID } from '../src/provider.ts'
 
 const options = { baseURL: 'http://searxng.test:8080' }
 
@@ -11,234 +11,164 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' }, ...init })
 }
 
-function htmlResponse(body: string, init: ResponseInit = {}): Response {
-  return new Response(body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, ...init })
+/** A SearXNG-shaped response body with the given result entries. */
+function searxngBody(entries: unknown[]): unknown {
+  return { query: 'probe', number_of_results: entries.length, results: entries }
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('SearXNG result mapping', () => {
+describe('searxng result mapping', () => {
   it('maps a full result entry', () => {
     expect(mapSearxngResult({
       url: 'https://a.test',
       title: 'A',
-      content: 'salient sentence',
+      content: 'snippet text',
       publishedDate: '2026-01-01',
-    })).toEqual({ url: 'https://a.test', title: 'A', snippet: 'salient sentence', publishedAt: '2026-01-01' })
+      engine: 'duckduckgo',
+      score: 2.5,
+    })).toEqual({ url: 'https://a.test', title: 'A', snippet: 'snippet text', publishedAt: '2026-01-01' })
   })
 
-  it('keeps a result without snippet or date, omitting the optional fields', () => {
-    expect(mapSearxngResult({ url: 'https://a.test' })).toEqual({ url: 'https://a.test' })
-    expect(mapSearxngResult({ url: 'https://a.test', title: 'A', content: null, publishedDate: null }))
-      .toEqual({ url: 'https://a.test', title: 'A' })
-    expect(mapSearxngResult({ url: 'https://a.test', title: 'A', content: '  ', publishedDate: '' }))
-      .toEqual({ url: 'https://a.test', title: 'A' })
-  })
-
-  it('drops a result without a URL', () => {
-    expect(mapSearxngResult({ title: 'no url' })).toBeUndefined()
+  it('drops a result with no url', () => {
+    expect(mapSearxngResult({})).toBeUndefined()
+    expect(mapSearxngResult({ title: 'A' })).toBeUndefined()
     expect(mapSearxngResult({ url: '' })).toBeUndefined()
-    expect(mapSearxngResult({ url: null })).toBeUndefined()
+  })
+
+  it('omits null/empty optional fields rather than emitting them', () => {
+    expect(mapSearxngResult({ url: 'https://a.test', title: null, content: null, publishedDate: null }))
+      .toEqual({ url: 'https://a.test' })
+    expect(mapSearxngResult({ url: 'https://a.test', title: '', content: '', publishedDate: '' }))
+      .toEqual({ url: 'https://a.test' })
   })
 
   it('maps a response to a result with no content and filtered sources', () => {
-    const result = mapSearxngResponse({
-      query: 'q',
-      results: [
-        { url: 'https://a.test', content: 'one' },
-        { title: 'no url' },
-        { url: 'https://c.test', title: 'C' },
-      ],
-    })
+    const result = mapSearxngResponse(searxngBody([
+      { url: 'https://a.test', content: 'one' },
+      { title: 'uncitable' },
+      { url: 'https://c.test', title: 'C', content: 'three' },
+    ]) as Parameters<typeof mapSearxngResponse>[0])
     expect(result).toEqual({
       sources: [
         { url: 'https://a.test', snippet: 'one' },
-        { url: 'https://c.test', title: 'C' },
+        { url: 'https://c.test', title: 'C', snippet: 'three' },
       ],
       truncated: false,
     })
     expect(result.content).toBeUndefined()
   })
 
-  it('tolerates a missing results array', () => {
-    expect(mapSearxngResponse({}).sources).toEqual([])
+  it('honors a maxResults bound locally and tolerates a missing results array', () => {
+    const body = searxngBody([{ url: 'https://a.test' }, { url: 'https://b.test' }, { url: 'https://c.test' }]) as Parameters<typeof mapSearxngResponse>[0]
+    expect(mapSearxngResponse(body, 2).sources).toHaveLength(2)
+    expect(mapSearxngResponse({} as Parameters<typeof mapSearxngResponse>[0]).sources).toEqual([])
+    expect(mapSearxngResponse(searxngBody([]) as Parameters<typeof mapSearxngResponse>[0]).truncated).toBe(false)
   })
 })
 
-describe('SearxngSearchProvider availability', () => {
-  it('is available with a parseable base URL', () => {
+describe('searxng provider', () => {
+  it('is unavailable without a configured base URL', () => {
+    expect(new SearxngSearchProvider({ baseURL: '' }).available()).toBe(false)
+    expect(new SearxngSearchProvider({ baseURL: 'not a url' }).available()).toBe(false)
     expect(new SearxngSearchProvider(options).available()).toBe(true)
   })
 
-  it('is misconfigured when the base URL is unparseable', () => {
-    expect(new SearxngSearchProvider({ ...options, baseURL: 'not a url' }).available()).toBe(false)
+  it('strips a trailing slash and posts the JSON format parameter', async () => {
+    const calls: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      calls.push(String(input))
+      return jsonResponse(searxngBody([{ url: 'https://a.test', title: 'A' }]))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await new SearxngSearchProvider({ baseURL: 'http://searxng.test:8080/' }).search({ query: 'deepseek harness' })
+    expect(calls).toEqual([
+      'http://searxng.test:8080/search?q=deepseek+harness&format=json',
+    ])
+    expect(result).toEqual({
+      sources: [{ url: 'https://a.test', title: 'A' }],
+      truncated: false,
+    })
   })
 
-  it('is misconfigured when an optional value is the empty string', () => {
-    expect(new SearxngSearchProvider({ ...options, categories: '' }).available()).toBe(false)
-    expect(new SearxngSearchProvider({ ...options, language: '' }).available()).toBe(false)
+  it('surfaces a SearXNG JSON error detail as WEB_PROVIDER_ERROR', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'botdetection' }), {
+      status: 403,
+      headers: { 'content-type': 'application/json' },
+    })))
+    await expect(new SearxngSearchProvider(options).search({ query: 'x' }))
+      .rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR', message: 'botdetection' })
+  })
+
+  it('surfaces a non-JSON error body with the HTTP status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })))
+    await expect(new SearxngSearchProvider(options).search({ query: 'x' }))
+      .rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR', message: 'SearXNG API error (HTTP 429)' })
+  })
+
+  it('maps an aborted fetch to WEB_ABORTED', async () => {
+    const abort = new DOMException('Aborted', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn(async () => { throw abort }))
+    await expect(new SearxngSearchProvider(options).search({ query: 'x' }))
+      .rejects.toMatchObject({ code: 'WEB_ABORTED' })
+  })
+
+  it('rejects an unparseable success body as WEB_PROVIDER_ERROR', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>nope</html>', { status: 200 })))
+    await expect(new SearxngSearchProvider(options).search({ query: 'x' }))
+      .rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
+  })
+
+  it('applies maxResults to the mapped sources', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(searxngBody([
+      { url: 'https://a.test' },
+      { url: 'https://b.test' },
+      { url: 'https://c.test' },
+    ]))))
+    const result = await new SearxngSearchProvider(options).search({ query: 'x', maxResults: 2 })
+    expect(result.sources.map(source => source.url)).toEqual(['https://a.test', 'https://b.test'])
   })
 })
 
-describe('SearxngSearchProvider request mapping', () => {
-  it('sends q, format=json, and no auth header', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ results: [{ url: 'https://a.test', content: 'hi' }] }))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await new SearxngSearchProvider(options).search({ query: 'hello world' })
-
-    expect(fetchMock).toHaveBeenCalledOnce()
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('http://searxng.test:8080/search?q=hello+world&format=json')
-    expect(init).toMatchObject({ method: 'GET', redirect: 'error' })
-    expect((init.headers as Record<string, string>)['accept']).toBe('application/json')
-    expect(init.headers).not.toHaveProperty('authorization')
+describe('searxng plugin wiring', () => {
+  it('exposes the plugin contract', () => {
+    expect(searxngPlugin.name).toBe('web-search-searxng')
+    expect(searxngPlugin.inject).toEqual(['web'])
+    expect(searxngPlugin.Config).toBeDefined()
+    expect(typeof searxngPlugin.apply).toBe('function')
+    expect('default' in searxngPlugin).toBe(false)
   })
 
-  it('threads categories and language into the query string when configured', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ results: [] }))
-    vi.stubGlobal('fetch', fetchMock)
-    await new SearxngSearchProvider({ ...options, categories: 'it', language: 'en' }).search({ query: 'q' })
-    const [url] = fetchMock.mock.calls[0] as unknown as [string]
-    expect(url).toBe('http://searxng.test:8080/search?q=q&format=json&categories=it&language=en')
-  })
-
-  it('omits categories and language when unset', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ results: [] }))
-    vi.stubGlobal('fetch', fetchMock)
-    await new SearxngSearchProvider(options).search({ query: 'q' })
-    const [url] = fetchMock.mock.calls[0] as unknown as [string]
-    expect(url).toBe('http://searxng.test:8080/search?q=q&format=json')
-  })
-
-  it('forwards the abort signal', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ results: [] }))
-    vi.stubGlobal('fetch', fetchMock)
-    const controller = new AbortController()
-    await new SearxngSearchProvider(options).search({ query: 'q' }, controller.signal)
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(init.signal).toBe(controller.signal)
-  })
-})
-
-describe('SearxngSearchProvider error handling', () => {
-  it('maps a rate-limited HTML response to WEB_PROVIDER_ERROR with a limiter hint', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => htmlResponse('rate limited', { status: 429 })))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('rate-limited') as string }))
-  })
-
-  it('hints at search.formats for a 403 HTML response', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => htmlResponse('forbidden', { status: 403 })))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({
-        code: 'WEB_PROVIDER_ERROR',
-        message: expect.stringContaining('search.formats') as string,
-      }))
-  })
-
-  it('keeps a plain status message for a non-HTML error', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('gateway down', { status: 502 })))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: 'SearXNG API error (HTTP 502)' }))
-  })
-
-  it('maps a 200 HTML page (json format disabled) to WEB_PROVIDER_ERROR with the fix', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => htmlResponse('format not allowed')))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({
-        code: 'WEB_PROVIDER_ERROR',
-        message: expect.stringContaining('search.formats') as string,
-      }))
-  })
-
-  it('maps a network failure to WEB_PROVIDER_ERROR', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('connection refused'))))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
-  })
-
-  it('maps an abort to WEB_ABORTED', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new DOMException('aborted', 'AbortError'))))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_ABORTED' }))
-  })
-
-  it('maps an unparseable success body to WEB_PROVIDER_ERROR', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(undefined)))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
-  })
-
-  it('maps a well-formed body of the wrong shape to WEB_PROVIDER_ERROR, not a raw TypeError', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ results: {} })))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR' }))
-  })
-
-  it('surfaces an abort during success-body parse as WEB_ABORTED, not provider error', async () => {
-    const body = { json: () => Promise.reject(new DOMException('aborted', 'AbortError')), ok: true, status: 200, headers: new Headers() }
-    vi.stubGlobal('fetch', vi.fn(async () => body as unknown as Response))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_ABORTED' }))
-  })
-
-  it('keeps an HTTP error status verbatim without parsing an error body', async () => {
-    // SearXNG error answers are HTML pages, not JSON; the provider reports the
-    // status (plus a hint for HTML bodies) and never parses the error body.
-    const body = { json: () => { throw new Error('must not be called') }, ok: false, status: 500, headers: new Headers({ 'content-type': 'text/html' }) }
-    vi.stubGlobal('fetch', vi.fn(async () => body as unknown as Response))
-    await expect(new SearxngSearchProvider(options).search({ query: 'q' }))
-      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_ERROR', message: expect.stringContaining('HTTP 500') as string }))
-  })
-})
-
-describe('web-search-searxng plugin registration', () => {
   it('registers the provider into ctx.web (HMR-safe)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ results: [] })))
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(searxngBody([{ url: 'https://a.test' }]))))
     const ctx = new Context()
     await ctx.plugin(WebRuntime, { searchProvider: SEARXNG_PROVIDER_ID })
     const fiber = await ctx.plugin(searxngPlugin, { baseURL: 'http://searxng.test:8080' })
-    await expect(ctx.web.search({ query: 'q' })).resolves.toMatchObject({ sources: [], truncated: false })
+    await expect(ctx.web.search({ query: 'q' })).resolves.toMatchObject({ truncated: false })
     await fiber.dispose()
     await expect(ctx.web.search({ query: 'q' }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_CONFIGURED_MISSING' }))
   })
 
-  it('has no default export (namespace plugin export shape)', () => {
-    expect('default' in searxngPlugin).toBe(false)
-  })
-
-  it('falls back to $SEARXNG_BASE_URL and the default base URL when config omits them', async () => {
-    const prev = process.env.SEARXNG_BASE_URL
-    process.env.SEARXNG_BASE_URL = 'http://from-env.test:8080'
-    try {
-      const fetchMock = vi.fn(async () => jsonResponse({ results: [] }))
-      vi.stubGlobal('fetch', fetchMock)
-      const ctx = new Context()
-      await ctx.plugin(WebRuntime, { searchProvider: SEARXNG_PROVIDER_ID })
-      const fiber = await ctx.plugin(searxngPlugin, {})
-      await ctx.web.search({ query: 'q' })
-      const [url] = fetchMock.mock.calls[0] as unknown as [string]
-      expect(url).toBe('http://from-env.test:8080/search?q=q&format=json')
-      await fiber.dispose()
-    } finally {
-      if (prev === undefined) delete process.env.SEARXNG_BASE_URL
-      else process.env.SEARXNG_BASE_URL = prev
-    }
-  })
-
-  it('threads categories and language config into the request', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ results: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+  it('reports WEB_PROVIDER_CONFIGURED_UNAVAILABLE when the base URL is unset', async () => {
     const ctx = new Context()
     await ctx.plugin(WebRuntime, { searchProvider: SEARXNG_PROVIDER_ID })
-    const fiber = await ctx.plugin(searxngPlugin, { baseURL: 'http://searxng.test:8080', categories: 'general', language: 'en' })
-    await ctx.web.search({ query: 'q' })
-    const [url] = fetchMock.mock.calls[0] as unknown as [string]
-    expect(url).toBe('http://searxng.test:8080/search?q=q&format=json&categories=general&language=en')
-    await fiber.dispose()
+    await ctx.plugin(searxngPlugin, { baseURL: '' })
+    await expect(ctx.web.search({ query: 'q' }))
+      .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE' }))
+  })
+
+  it('survives the real Loader unwrapExports path keeping name/inject/Config', () => {
+    // A default export would make `unwrapExports` collapse the namespace and drop `inject: ['web']`.
+    // Drive the real Loader path because hand-built namespace mounting cannot expose that failure.
+    const loader = Object.create(Loader.prototype) as Loader
+    const unwrapped = loader.unwrapExports(searxngPlugin) as Record<string, unknown>
+    expect(unwrapped).toBe(searxngPlugin)
+    expect(unwrapped.name).toBe('web-search-searxng')
+    expect(unwrapped.inject).toEqual(['web'])
+    expect(typeof unwrapped.apply).toBe('function')
   })
 })
