@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import WebRuntime from '@deepseek-ai/dsh-web'
-import { SearxngSearchProvider, SEARXNG_PROVIDER_ID } from '@deepseek-ai/dsh-web-search-searxng'
 import * as searxngPlugin from '@deepseek-ai/dsh-web-search-searxng'
-import { mapSearxngResponse, mapSearxngResult } from '../src/provider.ts'
+import { mapSearxngResponse, mapSearxngResult, SearxngSearchProvider, SEARXNG_PROVIDER_ID } from '../src/provider.ts'
 
 const options = { baseURL: 'http://searxng.test:8080' }
 

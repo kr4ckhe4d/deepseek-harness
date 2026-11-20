@@ -12,7 +12,6 @@ import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-web'
 import { SearxngSearchProvider, SEARXNG_DEFAULT_BASE_URL } from './provider.ts'
 
-export { SEARXNG_DEFAULT_BASE_URL, SEARXNG_PROVIDER_ID, SearxngSearchProvider } from './provider.ts'
 export type { SearxngSearchProviderOptions } from './provider.ts'
 
 /** Cordis plugin name used by loader diagnostics. */

@@ -5297,6 +5297,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-searxng -->
+<a id="deepseek-aidsh-web-search-searxng"></a>
+
+## `@deepseek-ai/dsh-web-search-searxng`
+
+- `inject`: `web`
+- `source`: [`packages/web/web-search-searxng/src/index.ts:24`](../packages/web/web-search-searxng/src/index.ts)
+
+```ts config-catalog
+/** Plugin config (empty base URL → provider unavailable). */
+export interface Config {
+  /** SearXNG instance base (e.g. `http://192.168.5.33:8080`); `/search` is appended. Empty → provider unavailable. */
+  baseURL?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-searxng -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>
 
