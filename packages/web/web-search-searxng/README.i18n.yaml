@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-search-searxng/README.md
+/:
+  en: abaadfb7989af308
+  zh: 23d858db5ec060a2
+/deepseek-ai-dsh-web-search-searxng:
+  en: bbd2343526932028
+  zh: 9c036d33c506b6a9
+/deepseek-ai-dsh-web-search-searxng/summary:
+  en: 3301f14e25e1a4dc
+  zh: afe35d4166b8a0c7
+/deepseek-ai-dsh-web-search-searxng/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-web-search-searxng/use-this-package:
+  en: be9b23f5e7d13fb1
+  zh: 8a91707f8e3c29d2
+/deepseek-ai-dsh-web-search-searxng/use-this-package/minimal-configuration:
+  en: 5f8ee0a16ecf668f
+  zh: f5107e76ce6d6fc0
+/deepseek-ai-dsh-web-search-searxng/use-this-package/what-a-search-returns:
+  en: 10391464c825fe82
+  zh: 13e41a93281593ba
+/deepseek-ai-dsh-web-search-searxng/use-this-package/failures-and-recovery:
+  en: 625a6c668ba76806
+  zh: a8db59708c437ef8
+/deepseek-ai-dsh-web-search-searxng/understand-the-implementation:
+  en: db0901e802cb2277
+  zh: 052d188fa16179c7
+/deepseek-ai-dsh-web-search-searxng/understand-the-implementation/source-map:
+  en: 9826bef356fd5d70
+  zh: e43700828943a517
+/deepseek-ai-dsh-web-search-searxng/understand-the-implementation/request-flow:
+  en: 08e937f1aa716687
+  zh: ea42863889c3b752
+/deepseek-ai-dsh-web-search-searxng/further-exploration:
+  en: 3888698e29f6c072
+  zh: 4d82335dd4fbe322
+/deepseek-ai-dsh-web-search-searxng/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-web-search-searxng/model-experience/conversation-tool-result-indirectly:
+  en: 666f5753c99783ab
+  zh: 7cf0623e53f164e9
+/deepseek-ai-dsh-web-search-searxng/model-experience/conversation-tool-result-indirectly/what-the-model-sees:
+  en: 790df96de760f68e
+  zh: c12d31c12141b419
+/deepseek-ai-dsh-web-search-searxng/model-experience/conversation-tool-result-indirectly/token-effect:
+  en: 15ec6a573b30ba95
+  zh: bd74c5d5a513c2a9
+/deepseek-ai-dsh-web-search-searxng/model-experience/conversation-tool-result-indirectly/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: ec906f87d7539dea
+/deepseek-ai-dsh-web-search-searxng/known-limitations-and-deferred-work:
+  en: 4b87dccc354000f1
+  zh: 6d5c74a50b4b0e23
+/deepseek-ai-dsh-web-search-searxng/known-limitations-and-deferred-work/dev-note:
+  en: 33a56d21a17b7084
+  zh: d5f65698c64e1f98
+/deepseek-ai-dsh-web-search-searxng/known-limitations-and-deferred-work/dev-note/request-parameters:
+  en: 7c65abfbfd7be87d
+  zh: b3af5befed2ce51d
