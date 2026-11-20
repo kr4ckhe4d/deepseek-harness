@@ -509,6 +509,15 @@
     - id: web-deepseek-api
       name: '@deepseek-ai/dsh-web-deepseek-api'
 
+    # The SearXNG route serves web_search from a user-deployed metasearch
+    # instance (JSON /search API, no API key). SearXNG instances are
+    # self-hosted, so the shipped row carries no endpoint: the provider is
+    # unavailable until a deployment sets baseURL.
+    - id: web-search-searxng
+      name: '@deepseek-ai/dsh-web-search-searxng'
+      config:
+        baseURL: ''
+
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'
 
