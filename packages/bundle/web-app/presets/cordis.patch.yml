@@ -71,6 +71,12 @@
             config:
               - id: compaction-basic
                 name: '@deepseek-ai/dsh-compaction-basic'
+                # Local fork: headroom 16384 instead of the 65536 default. On a 128K window with a 32K reply
+                # reserve the default started compaction at ~30K tokens (23%); this starts it at ~79K. Tool
+                # results are pruned to 8K characters, so one step never adds close to 16K tokens.
+                config:
+                  headroomTokens: 16384
+                  maxTokens: 32768
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
