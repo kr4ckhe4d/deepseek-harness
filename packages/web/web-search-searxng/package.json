@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-web-search-searxng",
   "description": "SearXNG-backed search provider (metasearch JSON /search API) for the DeepSeek Harness web capability seam (ctx.web)",
-  "version": "0.2.2-rc.5",
+  "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
   },
